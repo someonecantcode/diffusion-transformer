@@ -28,6 +28,7 @@ class TrainConfig:
     grad_accum_steps: int = 2 # not really needed
     save_dir: str = "./saved_models/"
     ckpt: str = "flowmatch-ckpt.pt"
+    vae: str = "vae_compiled_10000_ema.pt"
 
 @dataclass
 class VAEConfig:
@@ -163,11 +164,14 @@ def main():
     vae.eval()
     for param in vae.parameters():
         param.requires_grad = False
-    vae.load_state_dict(torch.load(train_cfg.save_dir + "vae_compiled_10000_ema.pt", weights_only=True))
+    vae.load_state_dict(torch.load(train_cfg.save_dir + train_cfg.vae, weights_only=True))
 
     ema = EMA(model)
     lr = train_cfg.lr
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, fused=True)
+    
+    fused_available = 'fused' in inspect.signature(torch.optim.AdamW).parameters
+    used_fused = fused_available and 'cuda' in device
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, fused=used_fused)
     train_cfg.starting_step = load_checkpoint(train_cfg.save_dir + train_cfg.ckpt, model, optimizer, ema)
     if ddp:
         model = DDP(model, device_ids=[ddp_local_rank])

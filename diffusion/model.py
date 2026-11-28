@@ -248,7 +248,7 @@ class mmDiT(nn.Module):
         device = data.device
         
         # cfg, concat order [img, text]
-        cond_mask = (torch.randn(B, 1, device=device) < p_drop)
+        cond_mask = (torch.rand(B, 1, device=device) < p_drop)
         attn_mask = ((
             torch.cat(
                 (torch.ones(B, N, device=device).bool(), attn_mask * cond_mask), dim=-1
@@ -289,18 +289,19 @@ class mmDiT(nn.Module):
         device = t5_cond.device
         batch_size = t5_cond.shape[0]
         X_0 = torch.randn((batch_size, self.color_channels, self.height, self.width), device=device)
+        dt = (1 / (total_steps - 1))
         
         for _, time_steps in enumerate(torch.linspace(0, 1, total_steps, device=device), start=1):
-            outputs.append(X_0)
             time_steps = time_steps.expand(batch_size)
             half_step_ts = time_steps + (1 / (2 * total_steps)) 
             with torch.autocast(device_type=device.type, dtype=torch.bfloat16):
                 # X_0 = X_0 + (1 / total_steps) * self(X_0, t5_cond, time_steps, pooled_cond, attn_mask)
                 v_cond = self(X_0, t5_cond, time_steps, pooled_cond, attn_mask, p_drop=0.0)
-                half_step_x = X_0 + (1 / total_steps) * v_cond / 2
+                half_step_x = X_0 + dt * v_cond / 2
 
                 v_cond_half_step = self(half_step_x, t5_cond, half_step_ts, pooled_cond, attn_mask, p_drop=0.0)
                 v_uncond_half_step = self(half_step_x, t5_cond, half_step_ts, pooled_cond, attn_mask, p_drop=1.0)
                 v_corrected = v_cond + self.alpha(time_steps, gamma=0, lambda_max=0.8).view(-1, 1, 1, 1) * (v_cond_half_step - v_uncond_half_step)
-                X_0 = X_0 + (1 / total_steps) * v_corrected
+                X_0 = X_0 + dt * v_corrected
+            outputs.append(X_0)
         return outputs # X_0, ..., X_1

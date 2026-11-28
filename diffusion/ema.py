@@ -15,8 +15,9 @@ class EMA:
     def update(self) -> None:
         # alpha * x + (1 - alpha) * new_x
         alpha = min(self.max_alpha, 1 - 1 / self.step)
+        sd = self.state_dict.items()
         for name, param in self.state_dict.items():
-            self.state_dict[name] = torch.lerp(self.model.state_dict()[name], param, alpha)
+            self.state_dict[name] = torch.lerp(sd[name], param, alpha)
         self.step += 1
     
     def checkpoint(self, file_name: str) -> None:
