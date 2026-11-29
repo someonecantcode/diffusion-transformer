@@ -1,11 +1,14 @@
 import os
-import torch
+
 import lpips
+import torch
+import torchvision.transforms.v2 as transforms
 import wandb
 from datasets import load_dataset
-import torchvision.transforms.v2 as transforms
-from vae import VAE
+
 from ema import EMA
+from vae import VAE
+
 
 def main():
     device = 'cpu'
@@ -34,13 +37,13 @@ def main():
         return {"pixel_values": images}
 
     dataset = dataset.with_transform(transform_batch)
-    dataloader = torch.utils.data.DataLoader(dataset['train'], batch_size=batch_size, pin_memory=True)
+    dataloader = torch.utils.data.DataLoader(dataset['train'], batch_size=batch_size, shuffle=True, pin_memory=True)
     data_iter = iter(dataloader)
     # ------------------------------------------------------------
     total_steps: int = 10000
     lr_cooldown_steps: int = 15000
     lr = 1e-4
-    kl_beta = 5e-2
+    kl_beta = 5e-1
     fft_weight = 0.05
     lpips_weight = 0.5
     latent_channels = [128, 256, 512, 512]

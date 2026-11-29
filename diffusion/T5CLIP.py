@@ -1,7 +1,13 @@
 import torch
-from transformers import AutoTokenizer, CLIPTextModelWithProjection, T5EncoderModel, logging
+from transformers import (
+    AutoTokenizer,
+    CLIPTextModelWithProjection,
+    T5EncoderModel,
+    logging,
+)
 
-class ConditioningEncoders():
+
+class ConditioningEncoders:
     def __init__(self, device, seq_max_length: int = 64, torch_dtype = torch.float32, debugging: bool = True):
         self.device = device
         self.seq_max_length = seq_max_length

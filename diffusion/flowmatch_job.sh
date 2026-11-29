@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=flowmatch
+#SBATCH --job-name=flowmatch-overfit
 #SBATCH --account=stf
 #SBATCH --partition=ckpt-all
 #SBATCH --gpus=4
@@ -8,7 +8,7 @@
 #SBATCH --ntasks-per-node=1         # torchrun handles multi-processing, so 1 task is fine
 #SBATCH --cpus-per-gpu=4           # Adjust based on your cluster's CPU-to-GPU ratio
 #SBATCH --mem-per-gpu=32G
-#SBATCH --time=8:00:00
+#SBATCH --time=2:30:00
 #SBATCH --output=job_%j.out         # Standard output and error log (%j inserts Job ID)
 
 module purge

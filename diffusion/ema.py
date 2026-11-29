@@ -15,7 +15,7 @@ class EMA:
     def update(self) -> None:
         # alpha * x + (1 - alpha) * new_x
         alpha = min(self.max_alpha, 1 - 1 / self.step)
-        sd = self.state_dict.items()
+        sd = self.model.state_dict()
         for name, param in self.state_dict.items():
             self.state_dict[name] = torch.lerp(sd[name], param, alpha)
         self.step += 1

@@ -1,8 +1,10 @@
 import math
+
 import torch
-import torch.nn as nn
-from torch.nn import functional as F
 from einops import rearrange
+from torch import nn
+from torch.nn import functional as F
+
 
 class Patchify2D(nn.Module):
     def __init__(self, d_model: int, patch_size: int, color_channels: int):
@@ -182,6 +184,7 @@ class SingleStreamBlock(nn.Module):
         self.adaln2 = AdaLN(d_model)
         
         self.qkv_weights = nn.Linear(d_model, 3 * d_model)
+        self.proj = nn.Linear(d_model, d_model)
         self.mlp = MLP(d_model, d_model)
         
         nn.init.zeros_(self.adaln_mlp[1].weight)
@@ -200,7 +203,7 @@ class SingleStreamBlock(nn.Module):
         # be wary of attn_mask and order of the
         attn = rearrange(F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask), 'b nh t hs -> b t (nh hs)')
         
-        x = x + attn * gamma
+        x = x + self.proj(attn) * gamma
         x = x + self.mlp(self.adaln2(x, epsilon, delta)) * zeta
         return x
     
@@ -248,7 +251,7 @@ class mmDiT(nn.Module):
         device = data.device
         
         # cfg, concat order [img, text]
-        cond_mask = (torch.rand(B, 1, device=device) < p_drop)
+        cond_mask = (torch.rand(B, 1, device=device) >= p_drop) # [0, p_drop) means null, [p_drop, 1] cond
         attn_mask = ((
             torch.cat(
                 (torch.ones(B, N, device=device).bool(), attn_mask * cond_mask), dim=-1
@@ -256,7 +259,7 @@ class mmDiT(nn.Module):
             if attn_mask is not None
             else None
         )
-        pooled_cond = torch.where(cond_mask, self.null_cond_vector, pooled_cond)
+        pooled_cond = torch.where(~cond_mask, self.null_cond_vector, pooled_cond)
         t5_cond = self.t5_proj(t5_cond)
         time_steps = self.time_embed(time_steps) + self.pooled_mlp(pooled_cond)
         data = data + self.pos_embed(torch.arange(N, dtype=torch.long, device=device))
@@ -289,9 +292,9 @@ class mmDiT(nn.Module):
         device = t5_cond.device
         batch_size = t5_cond.shape[0]
         X_0 = torch.randn((batch_size, self.color_channels, self.height, self.width), device=device)
-        dt = (1 / (total_steps - 1))
         
-        for _, time_steps in enumerate(torch.linspace(0, 1, total_steps, device=device), start=1):
+        dt = (1 / (total_steps - 1))
+        for time_steps in torch.linspace(0, 1, total_steps, device=device)[:-1]:
             time_steps = time_steps.expand(batch_size)
             half_step_ts = time_steps + (1 / (2 * total_steps)) 
             with torch.autocast(device_type=device.type, dtype=torch.bfloat16):

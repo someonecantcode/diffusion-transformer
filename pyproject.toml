@@ -1,0 +1,6 @@
+[tool.ruff]
+src = ["diffusion"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["wandb"]
+known-first-party = ["ema", "model", "T5CLIP", "vae"]

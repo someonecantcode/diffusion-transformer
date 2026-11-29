@@ -1,7 +1,8 @@
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange
+from torch import nn
+
 
 class ResNet(nn.Module):
     def __init__(self, dim: int, n_groups: int = 4):
@@ -139,5 +140,5 @@ class VAE(nn.Module):
             )
             loss = recon_loss + (beta) * kl_loss + (fft_weight) * fft_loss
             if lpips_loss_function is not None: # lpips is kinda slow
-                loss += (lpips_weight) * lpips_loss_function(x, output).mean()  
+                loss += (lpips_weight) * lpips_loss_function(x, output, normalize=True).mean()  
         return output.detach(), loss

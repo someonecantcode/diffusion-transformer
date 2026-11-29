@@ -1,19 +1,20 @@
-import torch
-import wandb
 import os
-
 from dataclasses import dataclass
-from datasets import load_dataset
-from torch.utils.data import DataLoader
-import torchvision.transforms.v2 as transforms
-from torch.utils.data.distributed import DistributedSampler
-from torch.nn.parallel import DistributedDataParallel as DDP
-import torch.distributed as dist
 
-from T5CLIP import ConditioningEncoders
-from model import mmDiT
-from vae import VAE
+import torch
+import torch.distributed as dist
+import torchvision.transforms.v2 as transforms
+import wandb
+from datasets import load_dataset
+from torch.nn.parallel import DistributedDataParallel as DDP
+from torch.utils.data import DataLoader
+from torch.utils.data.distributed import DistributedSampler
+
 from ema import EMA
+from model import mmDiT
+from T5CLIP import ConditioningEncoders
+from vae import VAE
+
 
 # torchrun --standalone --nproc_per_node=2 train.py
 # ---------------HYPER-PARAMS-------------------------------------
@@ -21,7 +22,7 @@ from ema import EMA
 class TrainConfig:
     lr: float = 1e-4
     batch_size: int = 8
-    total_steps: int = 10000 # 50k steps is ideal.
+    total_steps: int = 100 # 50k steps is ideal.
     lr_cooldown_steps: int = 20000
     starting_step: int = 0
     logging_interval: int = 100
@@ -42,7 +43,7 @@ class VAEConfig:
 
 @dataclass
 class mmDiTConfig:
-    d_model: int = 768
+    d_model: int = 512
     n_heads: int = 32
     n_blocks: int = 16
     patch_size: int = 2
@@ -86,7 +87,6 @@ def getDataLoader(ddp: bool, img_size: int = 256, batch_size: int = 16):
         prefetch_factor=2,
     )
 
-import os
 def save_checkpoint(train_cfg, raw_model, optimizer, ema, step):
     checkpoint = {
         'model': raw_model.state_dict(),
@@ -169,9 +169,7 @@ def main():
     ema = EMA(model)
     lr = train_cfg.lr
     
-    fused_available = 'fused' in inspect.signature(torch.optim.AdamW).parameters
-    used_fused = fused_available and 'cuda' in device
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, fused=used_fused)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, fused=torch.device(device).type == 'cuda')
     train_cfg.starting_step = load_checkpoint(train_cfg.save_dir + train_cfg.ckpt, model, optimizer, ema)
     if ddp:
         model = DDP(model, device_ids=[ddp_local_rank])
@@ -198,6 +196,9 @@ def main():
         print("Starting training", flush=True)
         wandb.watch(model, log_freq=100)
 
+    torch.manual_seed(420 + ddp_rank)
+    batch = next(dataloader_iter)
+    print(batch['caption'])
     epoch = 0
     model.train()
     for step in range(train_cfg.starting_step, train_cfg.total_steps + 1):
@@ -207,14 +208,15 @@ def main():
         for micro_step in range(train_cfg.grad_accum_steps):
             if ddp: # wait and sync with all gpus at the end
                 model.require_backward_grad_sync = (micro_step == train_cfg.grad_accum_steps - 1)
-            try:
-                batch = next(dataloader_iter)
-            except StopIteration:
-                epoch += 1
-                if ddp and hasattr(dataloader.sampler, "set_epoch"):
-                    dataloader.sampler.set_epoch(epoch)
-                dataloader_iter = iter(dataloader)
-                batch = next(dataloader_iter)
+                
+            # try:
+            #     batch = next(dataloader_iter)
+            # except StopIteration:
+            #     epoch += 1
+            #     if ddp and hasattr(dataloader.sampler, "set_epoch"):
+            #         dataloader.sampler.set_epoch(epoch)
+            #     dataloader_iter = iter(dataloader)
+            #     batch = next(dataloader_iter)
             images = batch['pixel_values'].to(device, non_blocking=True)
             captions = batch['caption']
 
